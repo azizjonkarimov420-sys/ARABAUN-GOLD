@@ -133,7 +133,10 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
 .lockbar .li{width:38px;height:38px;flex:none;border-radius:10px;background:var(--goldbg);display:flex;align-items:center;justify-content:center}
 .lockbar .li svg{width:20px;height:20px}
 .lockbar b{font-size:14px}.lockbar .ls{font-size:12.5px;color:var(--tx2);margin-top:3px}
-.lockbar .pg{flex:1;min-width:120px;max-width:320px;margin-left:auto}
+.lockbar{flex-wrap:wrap}
+.lockbar>div:nth-child(2){flex:1;min-width:240px}
+.lockbar .pg{flex:0 1 260px;min-width:200px}
+.lockbar .pg .n{display:flex;justify-content:space-between;gap:8px}
 .lockbar .pg .t{height:7px;background:#1f1f1f;border-radius:4px;overflow:hidden}
 .lockbar .pg .t i{display:block;height:100%;background:linear-gradient(90deg,#b9780b,var(--gold2))}
 .lockbar .pg .n{font-family:var(--mono);font-size:12px;color:var(--tx2);text-align:right;margin-bottom:5px}
@@ -167,7 +170,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
 <input type="file" id="filePick" accept="image/*" style="display:none">
 <input type="file" id="importPick" accept=".json,application/json,text/plain,*/*" style="display:none">
 <script>
-const DEF={instruments:["XAU/USD","NAS100","US500"],setups:["FVG","OB","Inside bar","Outside bar"],fibs:["0.236","0.382","0.5","0.618","0.705","0.786","Fibsiz"],timeframes:["M1","M5","M15","H1","H4"],moods:["Xotirjam","Shoshildim","Qo'rqdim","Ochko'zlik","Qasos savdo"],sessions:["Osiyo","London","Nyu-York"],startBalance:100};
+const DEF={instruments:["XAU/USD","NAS100","US500"],setups:["FVG","OB","Inside bar","Outside bar"],goal:15000,fibs:["0.236","0.382","0.5","0.618","0.705","0.786","Fibsiz"],timeframes:["M1","M5","M15","H1","H4"],moods:["Xotirjam","Shoshildim","Qo'rqdim","Ochko'zlik","Qasos savdo"],sessions:["Osiyo","London","Nyu-York"],startBalance:100};
 const PAL=["#ffc93c","#e8a917","#b9780b","#8a5a08","#f5dd9a","#6b4a12"];
 let S=null,TR=[],view="dash",editing=null,form=null,filt={period:"all",inst:"Hammasi",from:"",to:""};
 const $=s=>document.querySelector(s);
@@ -206,30 +209,36 @@ function go(v){view=v;if(v==="new"&&!editing)form=blank();if(v!=="new"&&v!=="det
 document.querySelectorAll("#nav a").forEach(a=>a.onclick=()=>{if(a.dataset.v==="new")editing=null;go(a.dataset.v)});
 window.onBack=function(){if(view==="dash")return false;go(view==="detail"?"list":"dash");return true};
 const TITLES={dash:["Xush kelibsiz!","Savdolaringiz bo'yicha umumiy holat"],list:["Savdolar","Barcha kiritilgan savdolar ro'yxati"],new:["Yangi savdo","Savdo ma'lumotlarini kiriting"],analysis:["Tahlil","Natijalar har bir ko'rsatkich bo'yicha"],settings:["Sozlamalar","Ro'yxatlar, balans va zaxira nusxa"],detail:["Savdo",""]};
-/* ---- Haftalik 40% qulfi (sozlamada o'chirib bo'lmaydi) ---- */
-const LOCK_START="2027-01-07",WEEK_PCT=0.40;let LOCKREC=null;
+/* ---- Haftalik 40% qulfi + dam olish qulfi (sozlamada o'chirib bo'lmaydi) ---- */
+const LOCK_START="2027-01-01",WEEK_PCT=0.40;let LOCKREC=null;
+const WDN=["yakshanba","dushanba","seshanba","chorshanba","payshanba","juma","shanba"];
 function addDays(d,n){const[y,m,dd]=d.split("-").map(Number);const x=new Date(Date.UTC(y,m-1,dd+n));return x.getUTCFullYear()+"-"+pad(x.getUTCMonth()+1)+"-"+pad(x.getUTCDate())}
 function dowOf(d){const[y,m,dd]=d.split("-").map(Number);return new Date(Date.UTC(y,m-1,dd)).getUTCDay()}
-function weekStartOf(d){return addDays(d,-((dowOf(d)-4+7)%7))}
+function weekStartOf(d){return addDays(d,-((dowOf(d)-1+7)%7))}
 function dayLbl(d){return +d.slice(8)+"-"+MN[+d.slice(5,7)-1]}
-function lockInfo(){const td=tkDay(Date.now());if(td<LOCK_START)return{active:false,startsOn:LOCK_START};
- const ws=weekStartOf(td),we=addDays(ws,6),next=addDays(ws,7);
- let startBal=+S.startBalance||0,pnl=0;for(const t of TR){const u=+t.usd||0;if(t.date<ws)startBal+=u;else if(t.date<=we)pnl+=u}
+const usd0=n=>Math.max(0,r2(n)).toLocaleString("en-US",{maximumFractionDigits:2})+" $";
+function curBal(){let b=+S.startBalance||0;for(const t of TR)b+=+t.usd||0;return b}
+function lockInfo(){const td=tkDay(Date.now());const bal=curBal(),goal=+S.goal||15000;
+ if(td<LOCK_START)return{active:false,startsOn:LOCK_START,bal,goal};
+ const ws=weekStartOf(td),es=ws<LOCK_START?LOCK_START:ws,fri=addDays(ws,4),we=addDays(ws,6),next=addDays(ws,7);
+ let startBal=+S.startBalance||0,pnl=0;for(const t of TR){const u=+t.usd||0;if(t.date<es)startBal+=u;else if(t.date<=we)pnl+=u}
  const target=startBal*WEEK_PCT;const hit=target>0&&pnl>=target-1e-9;
- const kept=!!(LOCKREC&&LOCKREC.until>td);
- return{active:true,td,ws,we,next,startBal,pnl,target,locked:hit||kept,hit}}
+ const kept=!!(LOCKREC&&LOCKREC.until>td);const dw=dowOf(td);const weekend=dw===0||dw===6;
+ return{active:true,td,ws,es,fri,we,next,startBal,pnl,target,left:target-pnl,hit,kept,weekend,locked:hit||kept||weekend,reason:(hit||kept)?"plan":(weekend?"weekend":""),bal,goal}}
 async function syncLock(){const L=lockInfo();if(L.active&&L.hit&&(!LOCKREC||LOCKREC.until<L.next)){LOCKREC={until:L.next,since:L.td};await put("kv",LOCKREC,"lock")}return L}
 const isLocked=()=>{const L=lockInfo();return L.active&&L.locked};
 const LOCKIC='<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const TGTIC='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>';
-function lockMsg(L){return"Haftalik 40% bajarildi. Keyingi hafta: payshanba, "+dayLbl(L.next)}
+function lockMsg(L){return L.reason==="plan"?"Haftalik 40% bajarildi. Keyingi hafta: dushanba, "+dayLbl(L.next):"Dam olish kuni – savdo yopiq. Keyingi savdo kuni: dushanba, "+dayLbl(L.next)}
+function prog(title,val,of,leftTxt){const pct=of>0?Math.max(0,Math.min(100,val/of*100)):0;
+ return'<div class="pg"><div class="n"><span style="color:var(--tx)">'+title+'</span><span>'+leftTxt+'</span></div><div class="t"><i style="width:'+pct+'%"></i></div><div class="n" style="margin:5px 0 0">'+Math.round(pct)+'%</div></div>'}
+function goalProg(L){const g=L.goal,b=L.bal;return prog(g.toLocaleString("en-US")+" $ maqsadga",b,g,b>=g?'<span class="pos">Bajarildi!</span>':'qoldi: <b style="color:var(--gold2)">'+usd0(g-b)+'</b>')}
+function weekProg(L){return prog("Haftalik plan (+"+r2(L.target)+" $)",L.pnl,L.target,L.hit?'<span class="pos">Bajarildi!</span>':'qoldi: <b style="color:var(--gold2)">'+usd0(L.left)+'</b>')}
 function renderLockBar(){const el=$("#lockBar");const L=lockInfo();
- if(!L.active){el.innerHTML='<div class="lockbar"><div class="li">'+TGTIC+'</div><div><b>Haftalik reja: +40%</b><div class="ls">Hisob '+dayLbl(L.startsOn)+', payshanbadan boshlanadi. Har hafta payshanbadan chorshanbagacha.</div></div></div>';return}
- if(L.locked){el.innerHTML='<div class="lockbar on"><div class="li">'+LOCKIC+'</div><div><b>'+lockMsg(L)+'</b><div class="ls">Jurnalni ko\'rish mumkin, lekin qo\'shish, tahrirlash va o\'chirish yopiq. Dam oling, keyingi hafta yangi imkoniyat.</div></div></div>';return}
- const pct=L.target>0?Math.max(0,Math.min(100,L.pnl/L.target*100)):0;
- el.innerHTML='<div class="lockbar"><div class="li">'+TGTIC+'</div><div><b>Bu hafta: '+dayLbl(L.ws)+' – '+dayLbl(L.we)+'</b><div class="ls">Hafta boshidagi balans '+r2(L.startBal)+' $ · maqsad +'+r2(L.target)+' $ (40%)</div></div>'+
- '<div class="pg"><div class="n"><span class="'+cls(L.pnl)+'">'+fmt$(L.pnl)+'</span> / '+r2(L.target)+' $ · '+Math.round(pct)+'%</div><div class="t"><i style="width:'+pct+'%"></i></div></div></div>'}
-function renderLocked(v){const L=lockInfo();v.innerHTML='<div class="card lockscr"><div class="big">'+LOCKIC+'</div><h2>'+lockMsg(L)+'</h2><p>Bu hafta: '+fmt$(L.pnl)+' (maqsad +'+r2(L.target)+' $)</p><p>Yangi savdo kiritish payshanba, '+dayLbl(L.next)+' kuni o\'zi ochiladi.</p></div>'}
+ if(!L.active){el.innerHTML='<div class="lockbar"><div class="li">'+TGTIC+'</div><div><b>Haftalik reja: +40%</b><div class="ls">Hisob '+dayLbl(L.startsOn)+'dan boshlanadi. Savdo kunlari: dushanba – juma, shanba va yakshanba qulf.</div></div>'+goalProg(L)+'</div>';return}
+ if(L.locked){el.innerHTML='<div class="lockbar on"><div class="li">'+LOCKIC+'</div><div><b>'+lockMsg(L)+'</b><div class="ls">Jurnalni ko\'rish mumkin, lekin qo\'shish, tahrirlash va o\'chirish yopiq.</div></div>'+(L.reason==="weekend"?'':weekProg(L))+goalProg(L)+'</div>';return}
+ el.innerHTML='<div class="lockbar"><div class="li">'+TGTIC+'</div><div><b>Bu hafta: '+(L.es===L.fri?dayLbl(L.es)+' (juma)':dayLbl(L.es)+' – '+dayLbl(L.fri))+'</b><div class="ls">Bugun '+WDN[dowOf(L.td)]+' · hafta boshidagi balans '+r2(L.startBal)+' $ · natija <span class="'+cls(L.pnl)+'">'+fmt$(L.pnl)+'</span></div></div>'+weekProg(L)+goalProg(L)+'</div>'}
+function renderLocked(v){const L=lockInfo();v.innerHTML='<div class="card lockscr"><div class="big">'+LOCKIC+'</div><h2>'+lockMsg(L)+'</h2>'+(L.reason==="plan"?'<p>Bu hafta: '+fmt$(L.pnl)+' (maqsad +'+r2(L.target)+' $)</p>':'<p>Shanba va yakshanba savdo kiritilmaydi.</p>')+'<p>Yangi savdo kiritish dushanba, '+dayLbl(L.next)+' kuni o\'zi ochiladi.</p><p>'+(L.goal).toLocaleString("en-US")+' $ maqsadga qoldi: <b style="color:var(--gold2)">'+usd0(L.goal-L.bal)+'</b></p></div>'}
 function render(){renderLockBar();const v=$("#view");const t=TITLES[view];$("#title").textContent=editing&&view==="new"?"Savdoni tahrirlash":t[0];$("#sub").textContent=t[1];
  $("#filters").innerHTML=(view==="dash"||view==="analysis"||view==="list")?filtersHTML():"";bindFilters();
  ({dash:renderDash,list:renderList,new:v=>isLocked()?renderLocked(v):renderForm(v),analysis:renderAnalysis,settings:renderSettings,detail:renderDetail})[view](v)}
@@ -316,7 +325,7 @@ async function renderDetail(v){const t=editing;if(!t){go("list");return}
  $("#title").textContent=t.inst+" · "+(t.dir||"");$("#sub").textContent=fmtDate(t.date)+" "+t.time;
  const rows=[["Sessiya",t.session],["Instrument",t.inst],["Timeframe",t.tf],["Setup",t.setup],["Fibonacci",t.fib],["Yo'nalish",t.dir],["Kirish",t.entry],["Stop loss",t.sl],["Take profit",t.tp],["Lot",t.lot],["Rejadagi R:R",planRR(t)?"1 : "+r2(planRR(t)):""],["Natija",t.result],["R",t.R!==""?fmtR(+t.R):""],["$",t.usd!==""?fmt$(+t.usd):""],["Qoidaga amal",t.rules],["Kayfiyat",t.mood]];
  v.innerHTML='<div class="grid g-b"><div class="card"><div class="ch"><h3>Ma\'lumotlar</h3>'+badge(t.result)+'</div><table class="kv">'+rows.filter(r=>r[1]).map(r=>'<tr><td>'+esc(r[0])+'</td><td class="num">'+esc(r[1])+'</td></tr>').join("")+'</table>'+
- (isLocked()?'<div class="btns"><button class="btn sec" id="bk">Orqaga</button></div><div class="hint">Haftalik qulf yoqilgan: tahrirlash va o\'chirish payshanba, '+dayLbl(lockInfo().next)+' kuni ochiladi.</div></div>':'<div class="btns"><button class="btn" id="ed">Tahrirlash</button><button class="btn sec" id="bk">Orqaga</button><button class="btn del" id="dl">O\'chirish</button></div></div>')+
+ (isLocked()?'<div class="btns"><button class="btn sec" id="bk">Orqaga</button></div><div class="hint">Qulf yoqilgan: tahrirlash va o\'chirish dushanba, '+dayLbl(lockInfo().next)+' kuni ochiladi.</div></div>':'<div class="btns"><button class="btn" id="ed">Tahrirlash</button><button class="btn sec" id="bk">Orqaga</button><button class="btn del" id="dl">O\'chirish</button></div></div>')+
  '<div class="card"><div class="ch"><h3>Izoh va grafik</h3></div><div style="white-space:pre-wrap">'+(t.note?esc(t.note):'<span class="hint">Izoh yozilmagan</span>')+'</div><div id="shotBox"></div></div></div>';
  if(t.hasShot){const b=await get("shots",t.id);if(b){const img=document.createElement("img");img.className="shot";img.src=b;$("#shotBox").appendChild(img)}}
  if($("#ed"))$("#ed").onclick=()=>{form=Object.assign({},t);form._shot=undefined;view="new";document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.dataset.v==="new"));render()};
@@ -362,7 +371,7 @@ async function saveTrade(){readInputs();const f=form,err=$("#ferr");
  if(f.result==="Breakeven"&&f.usd==="")f.usd="0";
  if(isLocked()){err.textContent=lockMsg(lockInfo());return}
  {const L=lockInfo();if(L.active&&f.date>=L.ws&&f.date<=L.we){const old=TR.find(x=>x.id===f.id);const np=L.pnl-(old&&old.date>=L.ws&&old.date<=L.we?(+old.usd||0):0)+(+f.usd||0);
-  if(np>=L.target&&L.target>0&&!confirm("Natija to'g'rimi? "+fmt$(+f.usd||0)+"\n\nSaqlasangiz haftalik 40% bajariladi va jurnal payshanba, "+dayLbl(L.next)+" gacha qulflanadi. Keyin tuzatib bo'lmaydi."))return}}
+  if(np>=L.target&&L.target>0&&!confirm("Natija to'g'rimi? "+fmt$(+f.usd||0)+"\n\nSaqlasangiz haftalik 40% bajariladi va jurnal dushanba, "+dayLbl(L.next)+" gacha qulflanadi. Keyin tuzatib bo'lmaydi."))return}}
  const shot=f._shot,t=Object.assign({},f);delete t._shot;
  if(shot){await put("shots",shot,t.id);t.hasShot=true}else if(shot===null){await del("shots",t.id);t.hasShot=false}
  await put("trades",t);await load();await syncLock();editing=null;form=null;go("list")}
@@ -374,9 +383,10 @@ function renderAnalysis(v){const list=filtered();if(!list.length){v.innerHTML='<
 
 function renderSettings(v){
  const L=(key,title)=>'<div class="card listedit"><div class="ch"><h3>'+title+'</h3></div>'+S[key].map((o,i)=>'<div class="row"><span>'+esc(o)+'</span><button class="x" data-k="'+key+'" data-i="'+i+'">×</button></div>').join("")+'<div class="addrow"><input id="add_'+key+'" placeholder="Yangi qo\'shish"><button class="btn sec" data-add="'+key+'" style="padding:8px 14px">Qo\'shish</button></div></div>';
- v.innerHTML='<div class="grid g-c"><div class="card"><div class="ch"><h3>Boshlang\'ich balans</h3></div><input inputmode="decimal" id="sb" value="'+esc(S.startBalance)+'"'+(isLocked()?' disabled':'')+'><div class="hint">'+(isLocked()?'Haftalik qulf vaqtida o\'zgartirib bo\'lmaydi.':'Balans va pasayish shu summadan hisoblanadi.')+'</div></div>'+
+ v.innerHTML='<div class="grid g-c"><div class="card"><div class="ch"><h3>Boshlang\'ich balans</h3></div><input inputmode="decimal" id="sb" value="'+esc(S.startBalance)+'"'+(isLocked()?' disabled':'')+'><div class="hint">'+(isLocked()?'Qulf vaqtida o\'zgartirib bo\'lmaydi.':'Balans va pasayish shu summadan hisoblanadi.')+'</div><div class="lb">Umumiy maqsad ($)</div><input inputmode="decimal" id="goalIn" value="'+esc(S.goal||15000)+'"><div class="hint">Tepada shu summaga qancha qolgani ko\'rinadi.</div></div>'+
  '<div class="card" style="grid-column:span 2"><div class="ch"><h3>Zaxira nusxa</h3></div><div class="hint" style="margin-top:0">Planshet almashsa yoki ilova o\'chsa ma\'lumot yo\'qolmasligi uchun haftada bir marta zaxira oling. Fayl "Download" papkasiga saqlanadi.</div><div class="btns"><button class="btn" id="exJ">Zaxira olish</button><button class="btn sec" id="exC">Excel uchun CSV</button><button class="btn sec" id="imJ">Zaxiradan tiklash</button></div><div class="hint" id="bmsg"></div></div>'+
  L("setups","Setup turlari")+L("fibs","Fibonacci darajalari")+L("instruments","Instrumentlar")+L("timeframes","Timeframe")+L("moods","Kayfiyatlar")+'</div>';
+ $("#goalIn").onchange=e=>{const n=parseFloat(e.target.value.replace(",","."));if(!isNaN(n)&&n>0){S.goal=n;saveS();renderLockBar()}};
  $("#sb").onchange=e=>{if(isLocked())return;const n=parseFloat(e.target.value.replace(",","."));if(!isNaN(n)){S.startBalance=n;saveS();updSide()}};
  v.querySelectorAll(".x").forEach(b=>b.onclick=()=>{S[b.dataset.k].splice(+b.dataset.i,1);saveS();renderSettings(v)});
  v.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const k=b.dataset.add,val=$("#add_"+k).value.trim();if(!val||S[k].includes(val))return;S[k].push(val);saveS();renderSettings(v)});
